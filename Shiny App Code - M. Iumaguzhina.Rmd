@@ -1,0 +1,112 @@
+---
+title: "K-Means Clustering of Tropical Storms"
+author: "Margarita Iumaguzhina"
+date: "2026-11-20"
+output: html_document
+runtime: shiny
+urlcolor: blue
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# App Description
+
+The *K-Means Clustering of Tropical Storms* Shiny app performs K-means clustering on Atlantic tropical storm observations from the [built-in dplyr 'storms' data set.](https://dplyr.tidyverse.org/reference/storms.html)
+
+**Controls:**
+The drop-down menu allows the user to choose the X and Y variables (wind speed, air pressure, latitude and longitude). 
+The first slider allows the user to select the year observations were made (1975 - 2024), while the second slider sets the number of clusters (k).
+
+**Plot:**
+The interactive plot groups storm observations into k clusters, marked by color. The user can hover over any point on the plot to see the storm's name and official status (tropical depression, hurricane, etc.).
+
+**Insights/Observations:**
+Exploration of the outlined variables reveals how storms naturally group into intensity tiers, how storm activity fluctuates across the years, and how geographic tracks cluster along common Atlantic storm corridors.
+
+# Data Preparation
+
+```{r message = FALSE}
+# Loading the required packages
+
+library(shiny)
+library(plotly)
+library(dplyr)
+
+# Loading the data set
+
+storms_r = as.data.frame(storms)
+
+# Cleaning the data set by removing NA values, and selecting relevant columns for further analysis
+
+storms_df = select(storms_r, status, name, year, wind, pressure, lat, long) %>%
+  na.omit()
+```
+
+# Shiny App Code
+
+```{r}
+# Selecting variables
+vars = c("Wind Speed (knots)" = "wind",
+         "Air Pressure (mb)" = "pressure",
+         "Latitude" = "lat",
+         "Longitude" = "long")
+
+# Setting up the user interface
+
+ui = fluidPage(
+  titlePanel("Tropical Storms: K-Means Clustering"),
+  sidebarLayout(
+    sidebarPanel(
+      selectInput("xcol", "X Variable", choices = vars, selected = "wind"),
+      selectInput("ycol", "Y Variable", choices = vars, selected = "pressure"),
+      sliderInput("year", "Year:",
+                  min = min(storms_df$year),
+                  max = max(storms_df$year),
+                  value = 2020,
+                  sep = ""),
+      sliderInput("k", "Number of Clusters (k):",
+                  min = 2,
+                  max = 7,
+                  value =3)
+    ),
+    mainPanel(plotlyOutput("plot"))
+  )
+)
+
+
+# Setting up the server function
+
+server = function(input, output) {
+  
+  selectedData = reactive({
+    filter(storms_df, year == input$year) %>%
+      select(name, status, input$xcol, input$ycol)
+  })
+  
+  clusters = reactive({
+    kmeans(selectedData()[, c(input$xcol, input$ycol)], input$k)
+  })
+  
+  output$plot = renderPlotly({
+    df = selectedData()
+    plot_ly(x = df[[input$xcol]],
+            y = df[[input$ycol]],
+            color = as.factor(clusters()$cluster),
+            text = paste("Storm:", df$name,
+                         "Status:", df$status)) %>%
+      add_markers() %>%
+      layout(xaxis = list(title = names(vars)[vars == input$xcol]),
+             yaxis = list(title = names(vars)[vars == input$ycol]),
+             legend = list(title = list(text = "Cluster"))
+      )
+  })
+}
+
+shinyApp(ui = ui, server = server, options = list(height = 900))
+```
+
+
+
+
